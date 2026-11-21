@@ -7,6 +7,9 @@
     }:
     let
       cfg = config.modules.terminal.tmux;
+      # werkbord's plugin draws both rows and binds the shift-number keys
+      # itself; this bar is the fallback without it.
+      werkbordBar = config.modules.terminal.werkbord.enable or false;
       fish = lib.getExe pkgs.fish;
 
       promoteScript = pkgs.writeShellScriptBin "tmux-promote" ''
@@ -23,23 +26,20 @@
 
       promote = lib.getExe' promoteScript "tmux-promote";
 
-      claudeTmux = pkgs.rustPlatform.buildRustPackage {
-        pname = "claude-tmux";
-        version = "0.3.0";
+      # tmux-snaglord: a pane's scrollback as a list of commands and their
+      # output, to copy one (or the JSON / paths in it) or paste it into
+      # another pane -- an agent's, say. Not in nixpkgs.
+      snaglord = pkgs.rustPlatform.buildRustPackage rec {
+        pname = "tmux-snaglord";
+        version = "0.1.8";
         src = pkgs.fetchFromGitHub {
-          owner = "nielsgroen";
-          repo = "claude-tmux";
-          rev = "212a5b55cc88e35feb7fd14b4508959a60a625ca";
-          hash = "sha256-fNBT3DItgTrO0vKhjAAQ6L6/K9SBpvXEnyNUOq1AP4M=";
+          owner = "raine";
+          repo = "tmux-snaglord";
+          rev = "v${version}";
+          hash = "sha256-imeD0G1kTYQCwbtl8XcnQgom8YV1f7YygDcmPh7CSX8=";
         };
-        cargoHash = "sha256-AKBNCHx6Ap6HKddwzxs/qfJhJDE7LdZ/tRKO94ugRkA=";
-        nativeBuildInputs = [ pkgs.pkg-config ];
-        buildInputs = [
-          pkgs.openssl
-          pkgs.libgit2
-          pkgs.libiconv
-        ];
-        meta.mainProgram = "claude-tmux";
+        cargoHash = "sha256-o+LXhSqj0PayAyNU93zVNLYOPVVHiyG9sIkvls4+Dgk=";
+        meta.mainProgram = "tmux-snaglord";
       };
 
       # tmux-orchid: an agent-agnostic Bubble Tea dashboard that discovers AI
@@ -145,21 +145,19 @@
       };
 
       config = lib.mkIf cfg.enable {
-        packages = [ tmuxOrchid ];
+        packages = [ tmuxOrchid snaglord ];
 
-        # tmux-orchid keeps its dashboard in a dedicated "orchid" tmux session
-        # and, while it is running, installs a prefix keybind to jump back to
-        # it. Upstream defaults that keybind to `d`, which this config already
-        # uses for split-window -h, so pin it to `g`. Writing the file here
-        # (rather than letting the tool write its own default on first run)
-        # keeps the choice in nix and reviewable.
+        # tmux-orchid runs headless in its own "orchid" session, only to
+        # write each agent's state onto its pane for the bar's dots; werkbord
+        # is the agent UI. So no keybind: upstream installs one on start,
+        # which would take a key (it took prefix g from lazygit).
         home.file.".config/tmux-orchid/config.toml".text = ''
           # tmux-orchid configuration -- managed by nix (modules/terminal/tmux.nix).
           poll_interval = "2s"
 
           [session]
           name = "orchid"
-          keybind = "g"
+          keybind = ""
           use_prefix = true
 
           [theme]
@@ -172,7 +170,7 @@
           baseIndex = 1;
           keyMode = "vi";
           shell = "${pkgs.fish}/bin/fish";
-          historyLimit = 10000;
+          historyLimit = 100000;
           plugins = with pkgs.tmuxPlugins; [
             better-mouse-mode
             prefix-highlight
@@ -227,12 +225,15 @@
               set -as terminal-features 'xterm*:extkeys'
               set -g status-interval 1
               set -g focus-events on
+              set -g renumber-windows on
+              set -g set-clipboard on
 
               # tmux-orchid in the background from the start, in its own
               # session (the bar leaves it out): it writes each agent's status
               # onto its pane as @agent_state, which the window dots read.
               run-shell -b "tmux has-session -t =orchid 2>/dev/null || tmux new-session -d -s orchid ${lib.getExe tmuxOrchid}"
 
+            ${lib.optionalString (!werkbordBar) ''
               # Two-row status bar:
               #   format[0] (bottom): catppuccin window tabs — clickable (default tmux row)
               #   format[1] (top):    session list with numbers and Claude badges
@@ -269,11 +270,6 @@
               set -g @session_seg_alt '#[fg=#{E:@thm_fg},bg=#{E:@thm_surface_0}]#{E:@agent_sdot}#{e|+|:#{s|\$||:session_id},1} #{session_name} #[fg=#{E:@thm_surface_0},bg=#{E:@thm_bg}]#[default]'
               set -g status-format[1] "#[bg=#{E:@thm_bg}]#{S:#{?#{==:#{session_name},#{client_session}},#{E:@session_seg_cur},#{E:@session_seg_alt}} }"
 
-              # Not in tmux-orchid's dashboard, nor in sessions werkbord
-              # makes: typing there would press the dashboard's or the
-              # board's keys, or land in an agent's prompt.
-              set-hook -ga after-new-session 'run-shell "[ #{q:session_name} = orchid ] || tmux show-environment -t #{q:session_id} WERKBORD_TASK >/dev/null 2>&1 || tmux show-environment -t #{q:session_id} WERKBORD_BOARD >/dev/null 2>&1 || tmux send-keys -t #{q:session_id} nvim Enter"'
-
               # Jump by the number shown in the row. Displayed number is
               # the session id plus one, so the first session reads 1 and is
               # reachable on shift-1 rather than shift-0 way off on the right.
@@ -286,6 +282,7 @@
               bind '&' switch-client -t '$6'
               bind '*' switch-client -t '$7'
               bind '(' switch-client -t '$8'
+            ''}
 
             # Allow tmux to handle floating windows correctly
             set -g detach-on-destroy off  # Don't exit tmux when closing a session
@@ -303,16 +300,9 @@
             # Default tmux window chooser moved to W
             bind W choose-tree -Zw
 
-            # Claude Code picker (claude-tmux TUI)
-            bind a display-popup -E -w 80% -h 50% "${lib.getExe claudeTmux}"
-
-            # Agent dashboard (tmux-orchid): discovers agents across every tmux
-            # pane and can spawn new ones. Runs in its own full-screen "orchid"
-            # session, so it is a run-shell rather than a popup; re-invoking it
-            # just switches back to the running dashboard.
-            bind t run-shell "${lib.getExe tmuxOrchid}"
-            # Same, but kill the existing dashboard session first.
-            bind T run-shell "${lib.getExe tmuxOrchid} --restart"
+            # A pane's commands and their output: copy one, or paste it into
+            # another pane (an agent's).
+            bind C-y display-popup -E -w 70% -h 70% "${lib.getExe snaglord}"
 
             # Navigation between panes
             bind h select-pane -L
@@ -335,7 +325,6 @@
             bind d split-window -h -c "#{pane_current_path}"
             bind v split-window -v -c "#{pane_current_path}"
             unbind '"'
-                  unbind %
 
                   # Set shell to fish
                   set-option -g default-shell ${fish}
@@ -343,7 +332,8 @@
                   ## These have home-manager settings, but no NixOS settings for some reason
                   # Disable confirmation prompts (e.g., for killing panes)
                   bind-key x kill-pane
-                  bind-key & kill-window
+                  # Not on &: shift-7 jumps to session 7.
+                  bind-key Q kill-window
 
                   # Enable mouse support
                   set -g mouse on

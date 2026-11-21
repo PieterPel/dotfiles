@@ -42,6 +42,9 @@
             set -g @werkbord_board_session "${cfg.boardSession}"
             set -g @werkbord_sidebar_width "${toString cfg.sidebarWidth}"
             run-shell ${tmuxPlugin}/share/tmux-plugins/werkbord/werkbord.tmux
+            # prefix a: the agents, on the home row -- the plugin's picker
+            # (prefix F): werkbord's agents, tasks without one, other sessions.
+            bind a display-popup -E -w 85% -h 70% -T ' werkbord ' "${tmuxPlugin}/share/tmux-plugins/werkbord/scripts/pick.sh werkbord"
           ''
         );
         packages = [

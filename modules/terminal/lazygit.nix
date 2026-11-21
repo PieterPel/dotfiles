@@ -21,7 +21,7 @@ in
           programs.lazygit.enable = true;
 
           programs.tmux.extraConfig = lib.mkAfter ''
-            bind g display-popup -E -w 80% -h 80% "${lazygitBin}"
+            bind g display-popup -E -w 90% -h 90% -d "#{pane_current_path}" "${lazygitBin}"
           '';
         }
 

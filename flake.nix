@@ -108,7 +108,6 @@
     };
 
     mono = {
-      # Public dependency: CI and external consumers must not need SSH credentials.
       url = "git+https://codeberg.org/PieterPel/mono.git?ref=trunk";
       inputs = {
         nixpkgs.follows = "nixpkgs";

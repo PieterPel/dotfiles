@@ -501,8 +501,8 @@
                   # Note: If auto_trigger_ft expects a list of filetypes, use [] instead of {} in Nix
                   auto_trigger_ft = [ "*" ];
                   keymap = {
-                    accept = "<C-A>";
-                    accept_line = "<C-a>";
+                    accept = "<C-y>";
+                    accept_line = "<C-y";
                     accept_n_lines = "<A-z>";
                     prev = "<A-[>";
                     next = "<A-]>";
