@@ -65,11 +65,12 @@
       # prebuilt from their cachix. Only `develop` is cached: CI pushes from it,
       # and the `nixos-unstable` branch has never been built there.
       #
-      # After updating, check that the nixpkgs locked for it is the one in their
-      # flake.lock at that commit; a re-resolved nixos-26.05 head misses the
-      # cache just as badly as following ours would.
       url = "github:nvmd/nixos-raspberrypi/develop";
-      # WARNING: do not follow nixpkgs here!
+      # WARNING: do not follow our nixpkgs here! Pinned instead to the rev in
+      # their flake.lock at the locked commit: Nix otherwise re-resolves their
+      # `nixos-26.05` to its latest head, which misses the cache just as badly.
+      # Bump both together.
+      inputs.nixpkgs.url = "github:NixOS/nixpkgs/2ced669bc364aaadc953d5891c0d3edb6f521a00";
     };
 
     flake-parts = {
