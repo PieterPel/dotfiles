@@ -60,33 +60,17 @@
     };
 
     nixos-raspberrypi = {
-      # Track the nixos-unstable branch to match our 26.11 nixpkgs: `main`
-      # pins an older nixpkgs whose kernel lacks `kernel.buildDTBs`, which the
-      # newer device-tree module now reads by default (nixos-raspberrypi #201).
-      url = "github:nvmd/nixos-raspberrypi/nixos-unstable";
-      # WARNING: do not follow nixpkgs here!
-    };
-
-    # Second copy of nixos-raspberrypi, pinned to a `develop` commit, used
-    # ONLY for its prebuilt `packages.aarch64-linux.kodi-gbm` (see
-    # hosts/nixberry). Their cachix is only ever populated by CI runs on
-    # `develop` -- the workflow is `on: push` for all branches, but the
-    # Actions history has zero runs for `nixos-unstable`, and upstream's own
-    # nixos-unstable build of kodi-gbm 404s on their cache. This exact
-    # develop commit matches their last successful cachix push (2026-07-26)
-    # and dry-runs as 0 built / 357 fetched.
-    #
-    # It is deliberately NOT the input used for the nixosSystem itself:
-    # develop pins nixpkgs 26.05, and evaluating our modules against that
-    # breaks them (stylix's kmscon module sets services.kmscon.config, which
-    # only exists in 26.11). Taking just the built package sidesteps all of
-    # that -- a closure is self-contained, it doesn't care which nixpkgs the
-    # rest of the system came from.
-    nixos-raspberrypi-pkgs = {
-      url = "github:nvmd/nixos-raspberrypi/7a988e466a9a98196bf1a85d0d594bcc4aa2b82d";
-      # WARNING: do not follow nixpkgs here either -- following it would
-      # rebuild kodi against our nixpkgs and lose every cache hit, which is
-      # the entire point of this input.
+      # nixberry is built on this input's own nixpkgs (nixos-26.05), so the
+      # kernel, firmware and RPi media stack (ffmpeg, libcamera, Kodi) come
+      # prebuilt from their cachix. Only `develop` is cached: CI pushes from it,
+      # and the `nixos-unstable` branch has never been built there.
+      #
+      url = "github:nvmd/nixos-raspberrypi/develop";
+      # WARNING: do not follow our nixpkgs here! Pinned instead to the rev in
+      # their flake.lock at the locked commit: Nix otherwise re-resolves their
+      # `nixos-26.05` to its latest head, which misses the cache just as badly.
+      # Bump both together.
+      inputs.nixpkgs.url = "github:NixOS/nixpkgs/2ced669bc364aaadc953d5891c0d3edb6f521a00";
     };
 
     flake-parts = {
