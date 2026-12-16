@@ -71,6 +71,9 @@
             ${rclone} --config "$config" sync "${d.path}" "${remote target d.name}/current" \
               --backup-dir "${remote target d.name}/replaced/$stamp" \
               ${lib.concatMapStringsSep " " (e: "--exclude ${lib.escapeShellArg e}") d.exclude}
+            # A sync that replaced nothing never made the folder, and pruning a missing
+            # folder fails the whole backup.
+            ${rclone} --config "$config" mkdir "${remote target d.name}/replaced"
             ${rclone} --config "$config" delete --min-age ${toString d.retentionDays}d "${remote target d.name}/replaced/"
             ${rclone} --config "$config" rmdirs --leave-root "${remote target d.name}/replaced/"
           '')}
